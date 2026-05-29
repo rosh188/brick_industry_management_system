@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if session.get('user_role') == 'Employee' %}My Tasks{% else %}Task Allocation{% endif %}{% endblock %}
+{% block header %}{% if session.get('user_role') == 'Employee' %}MY TASKS{% else %}TASK ALLOCATION{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2><i class="fas fa-tasks"></i> {% if session.get('user_role') == 'Employee' %}My Tasks{% else %}Task Allocation{% endif %}</h2>
+        {% if session.get('user_role') in ['Manager', 'Supervisor'] %}
+        <div class="header-actions">
+            <a href="{{ url_for('task_rotation') }}" class="btn btn-info">
+                <i class="fas fa-sync-alt"></i> Rotation Matrix
+            </a>
+            <a href="{{ url_for('add_task') }}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Create Task
+            </a>
+        </div>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <!-- Search Bar -->
+        <div class="search-bar mb-2">
+            <div class="search-input-wrapper">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" id="taskSearch" class="form-control search-input" placeholder="Search by Order ID, Task, Employee...">
+            </div>
+        </div>
+        
+        <!-- Filters -->
+        <div class="filter-bar mb-1">
+            <label>Filter by Status:</label>
+            <a href="{{ url_for('tasks') }}" class="btn btn-sm {% if not current_status %}btn-primary{% else %}btn-outline{% endif %}">All</a>
+            <a href="{{ url_for('tasks', status='Not Started') }}" class="btn btn-sm {% if current_status == 'Not Started' %}btn-secondary{% else %}btn-outline{% endif %}">Not Started</a>
+            <a href="{{ url_for('tasks', status='In Progress') }}" class="btn btn-sm {% if current_status == 'In Progress' %}btn-info{% else %}btn-outline{% endif %}">In Progress</a>
+            <a href="{{ url_for('tasks', status='Completed') }}" class="btn btn-sm {% if current_status == 'Completed' %}btn-success{% else %}btn-outline{% endif %}">Completed</a>
+        </div>
+        
+        <div class="filter-bar">
+            <label>Filter by Priority:</label>
+            <a href="{{ url_for('tasks') }}" class="btn btn-sm {% if not current_priority %}btn-primary{% else %}btn-outline{% endif %}" data-priority="all">All</a>
+            <a href="javascript:void(0)" class="btn btn-sm btn-outline" data-priority="High" onclick="filterByPriority('High')">High</a>
+            <a href="javascript:void(0)" class="btn btn-sm btn-outline" data-priority="Medium" onclick="filterByPriority('Medium')">Medium</a>
+            <a href="javascript:void(0)" class="btn btn-sm btn-outline" data-priority="Low" onclick="filterByPriority('Low')">Low</a>
+        </div>
+        
+        {% if tasks %}
+        <div class="table-container">
+            <table id="tasksTable">
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Title</th>
+                        <th>Assigned To</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Progress</th>
+                        <th>Due Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in tasks %}
+                    <tr class="task-row" data-priority="{{ task.priority }}">
+                        <td><strong>{{ task.order_id if task.order_id else '-' }}</strong></td>
+                        <td><strong>{{ task.title }}</strong></td>
+                        <td>{{ task.employee_name if task.employee_name else 'Unassigned' }}</td>
+                        <td>
+                            <span class="badge badge-{% if task.priority == 'High' %}danger{% elif task.priority == 'Medium' %}warning{% else %}secondary{% endif %}">
+                                {{ task.priority }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge badge-{% if task.status == 'Completed' %}success{% elif task.status == 'In Progress' %}info{% else %}secondary{% endif %}">
+                                {{ task.status }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="progress" style="width: 100px;">
+                                <div class="progress-bar" style="width: {{ task.progress }}%;"></div>
+                            </div>
+                            <small>{{ task.progress }}%</small>
+                        </td>
+                        <td>{{ task.due_date|format_date if task.due_date else '-' }}</td>
+                        <td>
+                            <div class="btn-group">
+                                {% if session.get('user_role') in ['Manager', 'Supervisor'] %}
+                                <a href="{{ url_for('edit_task', id=task.id) }}" class="action-btn edit">Edit</a>
+                                <a href="{{ url_for('delete_task', id=task.id) }}" class="action-btn delete" onclick="return confirm('Delete this task?')">Delete</a>
+                                {% else %}
+                                <span class="action-btn view" style="cursor: default;">View</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-tasks"></i>
+            <p>No tasks found</p>
+            {% if session.get('user_role') in ['Manager', 'Supervisor'] %}
+            <a href="{{ url_for('add_task') }}" class="btn btn-primary mt-2">Create First Task</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Search functionality
+    document.getElementById('taskSearch').addEventListener('input', function() {
+        const searchTerm = this.value.toLowerCase();
+        const rows = document.querySelectorAll('.task-row');
+        
+        rows.forEach(row => {
+            const text = row.textContent.toLowerCase();
+            row.style.display = text.includes(searchTerm) ? '' : 'none';
+        });
+    });
+    
+    // Priority filter
+    let activePriority = 'all';
+    
+    function filterByPriority(priority) {
+        activePriority = priority;
+        const rows = document.querySelectorAll('.task-row');
+        
+        // Update button styles
+        document.querySelectorAll('[data-priority]').forEach(btn => {
+            if (btn.dataset.priority === priority) {
+                btn.classList.remove('btn-outline');
+                btn.classList.add('btn-primary');
+            } else {
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-outline');
+            }
+        });
+        
+        rows.forEach(row => {
+            if (priority === 'all' || row.dataset.priority === priority) {
+                row.style.display = '';
+            } else {
+                row.style.display = 'none';
+            }
+        });
+    }
+</script>
+{% endblock %}
